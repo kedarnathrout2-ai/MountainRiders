@@ -9,6 +9,7 @@ Built:
 - Coin, fuel and nitro pickups on the endless road, coins saved into the total
 - Bike with more parts, per-part shine, visible suspension on the fork and rear wheel
 - Body kits (Stock, Sport fairing, Off-road) in the garage
+- Bike frame, forks and wheels from a free CC0 bike model (Duhgless, itch.io), baked to vertex colours; primitive bike is the fallback. Kit parts not yet drawn on the new model
 - Neon underglow and shine on Medium and above
 - Graphics Low/Medium/High/Ultra with low-memory default
 

@@ -2,7 +2,7 @@
 
 Android game: ride a motorbike down endless mountain roads. Stylised low-poly 3D, drawn with OpenGL ES 2.0. This is a stylised mobile version, not photo-realistic.
 
-Package: `com.mountainrider.game3d`. Landscape. No internet permission. No paid or downloaded assets. All sound is made in the app.
+Package: `com.mountainrider.game3d`. Landscape. No internet permission. No paid assets. All sound is made in the app. One free bike model is built in (see Credits).
 
 ## Build
 
@@ -12,6 +12,7 @@ Pushes to `main` build a debug APK on GitHub Actions and publish it as a release
 ## Phase 2 (this build, realism and gameplay pass)
 
 Done:
+- Bike frame, forks and wheels now come from a free CC0 low-poly bike model (texture colours baked into the mesh). Falls back to the built-in shapes if the file cannot be read. Kit parts (sport fairing, off-road bars) are not drawn on this model yet
 - Engine sound made in code and tied to the ride: rev counter follows speed and gear, throttle, gear-shift dip, burble on throttle lift. Each bike has its own engine voice (Adventure twin, Sports inline-four, Dirt single)
 - Road sounds: tyre roll (rougher on gravel), wind, rain hiss in rain or snow, brake hiss, nitro whoosh, horn
 - Coin, fuel and nitro pickup sounds, crash thump
@@ -47,3 +48,7 @@ Not yet tested on a real phone.
 ## Left for later phases
 
 See PHASES.md for the full list. In short: more maps, more bikes, bridges and tunnels, rider customisation, achievements.
+
+## Credits
+
+- Bike model: "Yet Another PSX Style Low-poly Bike" by Duhgless, https://duhgless.itch.io/yet-another-psx-style-low-poly-bike , licence Creative Commons Zero v1.0 Universal (CC0). Converted offline into `app/src/main/assets/bike.bin` with the bike's textures baked into vertex colours. Copy used from a public mirror: github.com/SCANDAL9/disaster-ficct.

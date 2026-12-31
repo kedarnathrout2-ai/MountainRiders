@@ -143,6 +143,7 @@ class GarageActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Save.init(this)
+        BikeAsset.preload(this)
         cur = Save.selBike.coerceIn(0, GameData.BIKES.size - 1)
 
         renderer = GarageRenderer()

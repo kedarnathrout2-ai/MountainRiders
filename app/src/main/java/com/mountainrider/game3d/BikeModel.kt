@@ -9,15 +9,15 @@ package com.mountainrider.game3d
  */
 class BikeModel(kind: Int, paint: FloatArray, val r: Float, kit: Int = 0) {
     /** Body groups, drawn with the base transform. Shine per group is in bodyShine. */
-    val body: Array<GlMesh>
-    val bodyShine: FloatArray
+    var body: Array<GlMesh>
+    var bodyShine: FloatArray
 
     /** Fixed front parts (steer only, do not travel with the fork). */
-    val frontAssem: GlMesh
+    var frontAssem: GlMesh
     /** Fork legs and front wheel: travel up and down with suspension, steer and spin. */
-    val forkSlider: GlMesh
-    val frontWheel: GlMesh
-    val rearWheel: GlMesh
+    var forkSlider: GlMesh
+    var frontWheel: GlMesh
+    var rearWheel: GlMesh
     val shadow: GlMesh
     val underglow: GlMesh
     val beam: GlMesh
@@ -172,6 +172,24 @@ class BikeModel(kind: Int, paint: FloatArray, val r: Float, kit: Int = 0) {
             rgba(1f, 0.95f, 0.6f, 0.9f)
         )
         glow = GlMesh(fb.buf, fb.n)
+
+        // Real model from assets when it loads. Frame, forks and wheels are replaced; the rider and
+        // the lights, shadow and underglow stay as built above. Any failure keeps the primitive bike.
+        val real = BikeAsset.parts(r, paint)
+        if (real != null) {
+            val rider = body[3]
+            for (i in 0..2) body[i].delete()
+            frontAssem.delete()
+            forkSlider.delete()
+            frontWheel.delete()
+            rearWheel.delete()
+            body = arrayOf(GlMesh(real.body, real.body.size), rider)
+            bodyShine = floatArrayOf(0.7f, 0.05f)
+            frontAssem = GlMesh(FloatArray(0), 0)
+            forkSlider = GlMesh(real.fork, real.fork.size)
+            frontWheel = GlMesh(real.front, real.front.size)
+            rearWheel = GlMesh(real.rear, real.rear.size)
+        }
     }
 
     fun delete() {
