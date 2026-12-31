@@ -93,10 +93,20 @@ jobs:
           What was checked: the app compiles.
           What was NOT checked: the game was not run on a real phone or an emulator.
           EOF
-          gh release create "${tag}" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --target "${GITHUB_SHA}" \
-            --title "Mountain Rider 3D build #${RUN_NUMBER}" \
-            --notes-file release-notes.md \
-            --prerelease \
-            "${apk}"
+          # GitHub sometimes answers with a temporary server error, so try a few times.
+          for attempt in 1 2 3; do
+            if gh release create "${tag}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --target "${GITHUB_SHA}" \
+              --title "Mountain Rider 3D build #${RUN_NUMBER}" \
+              --notes-file release-notes.md \
+              --prerelease \
+              "${apk}"; then
+              exit 0
+            fi
+            echo "Release attempt ${attempt} failed, cleaning up and retrying."
+            gh release delete "${tag}" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag >/dev/null 2>&1 || true
+            sleep 20
+          done
+          echo "Could not create the release after 3 attempts."
+          exit 1
