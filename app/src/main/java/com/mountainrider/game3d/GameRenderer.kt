@@ -97,6 +97,12 @@ class GameRenderer(
     private var kp: SkyProg? = null
     private var sky: GlMesh? = null
     private var bike: BikeModel? = null
+    private var pkDyn: DynMesh? = null
+    private val pkBuf = FloatArray(Pickups.MAX_VIS * 3)
+    private var spinT = 0f
+    private val COIN_C = rgba(1f, 0.82f, 0.2f)
+    private val FUEL_C = rgba(0.9f, 0.2f, 0.1f)
+    private val NITRO_C = rgba(0.2f, 0.7f, 1f)
     private var dyn: DynMesh? = null
     private val mb = MeshBuilder()
 
@@ -114,8 +120,9 @@ class GameRenderer(
         sp = SceneProg()
         kp = SkyProg()
         sky = buildSky()
-        bike = BikeModel(cfg.bike.kind, GameData.PAINTS[cfg.paint], cfg.bike.r)
+        bike = BikeModel(cfg.bike.kind, GameData.PAINTS[cfg.paint], cfg.bike.r, Save.kit)
         dyn = DynMesh(partCount * 60)
+        pkDyn = DynMesh(1 shl 15)
         lastNs = 0L
         camSnap = true
     }
@@ -215,7 +222,15 @@ class GameRenderer(
         val a = audio ?: return
         val horn = (Session.bits and Input.HORN) != 0
         val silent = !Save.sound || Session.paused || r.ended || r.countdownLeft > 0f
-        a.update(r.v * 3.6f, r.thrE, horn, silent)
+        val braking = (Session.bits and (Input.FBRAKE or Input.RBRAKE)) != 0
+        a.update(
+            r.v * 3.6f, r.thrE, horn, silent, r.sGear, r.offroad,
+            r.nitroActive, braking && r.v > 2f, cfg.weather == 2 || cfg.weather == 3
+        )
+        if (r.eventBits != 0) {
+            a.event(r.eventBits)
+            r.eventBits = 0
+        }
     }
 
     private fun updateCamera(r: Ride, dt: Float) {
@@ -364,25 +379,49 @@ class GameRenderer(
         Mat.translate(mT, r.px, baseY, r.pz)
         Mat.mul(mBase, mT, mA)
 
+        spinT += dt
         setFlags(p, true, true, fogNear, fogFar, 1f)
-        drawMesh(p, bk.body, mBase)
+        for (i in bk.body.indices) {
+            setShine(p, bk.bodyShine[i], 0f)
+            drawMesh(p, bk.body[i], mBase)
+        }
+        setShine(p, 0f, 0f)
 
-        // Front fork and wheel: steer about the axle pivot, then spin the wheel
+        // Front: steer about the axle pivot. Fixed parts steer only; fork legs and wheel also
+        // travel with the suspension, then the wheel spins.
         Mat.rotY(mC, r.steerAng * 0.5f)
         Mat.translate(mT, 0f, R, 1f)
         Mat.mul(mT, mT, mC)
         Mat.mul(mW, mBase, mT)
         drawMesh(p, bk.frontAssem, mW)
-        Mat.rotX(mC, r.spin)
-        Mat.mul(mC, mW, mC)
+        Mat.translate(mT, 0f, r.suspF, 0f)
+        Mat.mul(mC, mW, mT)
+        drawMesh(p, bk.forkSlider, mC)
+        Mat.rotX(mT, r.spin)
+        Mat.mul(mC, mC, mT)
         drawMesh(p, bk.frontWheel, mC)
 
-        // Rear wheel
-        Mat.translate(mT, 0f, R, -0.9f)
+        // Rear wheel with its own suspension travel
+        Mat.translate(mT, 0f, R + r.suspR, -0.9f)
         Mat.mul(mT, mBase, mT)
         Mat.rotX(mC, r.spin)
         Mat.mul(mC, mT, mC)
         drawMesh(p, bk.rearWheel, mC)
+
+        // Neon underglow on the road under the bike (mid and high graphics only)
+        if (gq >= 1) {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+            GLES20.glDepthMask(false)
+            setFlags(p, false, true, fogNear, fogFar, 1f)
+            setShine(p, 0f, 1f)
+            Mat.translate(mT, 0f, 0.06f, 0f)
+            Mat.mul(mC, mBase, mT)
+            drawMesh(p, bk.underglow, mC)
+            setShine(p, 0f, 0f)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
 
         // Fake ground shadow, sits just above the tarmac
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -401,6 +440,38 @@ class GameRenderer(
         }
         GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
+
+        // Coins, fuel cans and nitro refills still on the road ahead
+        val pk = pkDyn
+        val pn = r.pickups.visible(r.pz, pkBuf)
+        if (pk != null && pn > 0) {
+            mb.clear()
+            for (i in 0 until pn) {
+                val x = pkBuf[i * 3]
+                val z = pkBuf[i * 3 + 1]
+                val kind = pkBuf[i * 3 + 2].toInt()
+                val gy = terrain.height(x, z)
+                if (kind == 0) {
+                    // Coins spin about the vertical axis: width follows the cosine of the spin
+                    val bob = 0.95f + 0.12f * sin(spinT * 3f + i)
+                    val w = 0.05f + 0.3f * abs(cos(spinT * 4f + i))
+                    mb.box(x, gy + bob, z, w, 0.3f, 0.05f, COIN_C)
+                } else if (kind == 1) {
+                    mb.box(x, gy + 0.45f, z, 0.28f, 0.42f, 0.22f, FUEL_C)
+                } else {
+                    mb.box(x, gy + 0.45f, z, 0.25f, 0.35f, 0.25f, NITRO_C)
+                }
+            }
+            if (mb.n > 0) {
+                pk.upload(mb.buf, mb.n)
+                setFlags(p, true, true, fogNear, fogFar, 1f)
+                setShine(p, 0.4f, 0.25f)
+                GLES20.glUniformMatrix4fv(p.uModel, 1, false, mM, 0)
+                pk.bind(p.aPos, p.aNormal, p.aColor)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, pk.vertexCount)
+                setShine(p, 0f, 0f)
+            }
+        }
 
         // Rain or snow around the camera
         if (cfg.weather == 2 || cfg.weather == 3) {
@@ -499,6 +570,12 @@ class GameRenderer(
         GLES20.glUniform1f(p.uFogNear, near)
         GLES20.glUniform1f(p.uFogFar, far)
         GLES20.glUniform1f(p.uAlpha, alpha)
+    }
+
+    /** Specular shine and self-light. Shine only runs on Medium and above. */
+    private fun setShine(p: SceneProg, shine: Float, emit: Float) {
+        GLES20.glUniform1f(p.uShine, if (gq >= 1) shine else 0f)
+        GLES20.glUniform1f(p.uEmit, emit)
     }
 
     private fun drawMesh(p: SceneProg, m: GlMesh, model: FloatArray) {

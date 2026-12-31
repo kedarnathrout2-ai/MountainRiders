@@ -202,6 +202,7 @@ class HudView(ctx: Context) : View(ctx) {
         bar(c, x, y0 + 22f * dp, 150f * dp, 10f * dp, r.sFuel / 100f,
             if (r.sFuel < 20f) Color.RED else Color.rgb(90, 220, 120), "Fuel")
         bar(c, x, y0 + 48f * dp, 150f * dp, 10f * dp, r.sNitro / 100f, Ui.BLUE, "Nitro")
+        c.drawText("Coins " + r.sCoins, x, y0 + 80f * dp, txt)
         txt.textAlign = Paint.Align.CENTER
     }
 

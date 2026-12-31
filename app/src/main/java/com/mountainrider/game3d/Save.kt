@@ -58,6 +58,11 @@ object Save {
         get() = p().getInt("selBike", 0)
         set(v) = put("selBike", v)
 
+    /** Body kit for the selected bike: 0 stock, 1 sport fairing, 2 off-road. */
+    var kit: Int
+        get() = p().getInt("kit", 0)
+        set(v) = put("kit", v)
+
     var selMap: Int
         get() = p().getInt("selMap", 2)
         set(v) = put("selMap", v)
@@ -109,7 +114,7 @@ object Save {
         r.recorded = true
         val done = ArrayList<String>()
         val d = r.dist
-        coins = coins + (d / 100f).toInt()
+        coins = coins + (d / 100f).toInt() + r.coinsGot
         if (d > bestDist) bestDist = d
         if (r.endReason != "crash" && d > bestClean) bestClean = d
         if (r.maxSpeed > topSpeed) topSpeed = r.maxSpeed

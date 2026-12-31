@@ -109,7 +109,7 @@ class GameActivity : Activity() {
         super.onResume()
         immersive()
         glView.onResume()
-        if (Save.sound) renderer.audio = Audio().also { it.start() }
+        if (Save.sound) renderer.audio = Audio(GameData.BIKES[Save.selBike.coerceIn(0, GameData.BIKES.size - 1)].kind).also { it.start() }
     }
 
     override fun onPause() {

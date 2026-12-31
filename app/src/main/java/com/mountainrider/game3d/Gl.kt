@@ -23,6 +23,8 @@ uniform float uFogFar;
 uniform float uFogOn;
 uniform float uLit;
 uniform float uAlpha;
+uniform float uShine;
+uniform float uEmit;
 varying vec4 vColor;
 void main() {
     vec4 wp = uModel * vec4(aPos, 1.0);
@@ -31,6 +33,14 @@ void main() {
     float lam = abs(dot(n, uLightDir));
     vec3 lit = (uLit > 0.5) ? (vec3(uAmbient) + uLightCol * lam) : vec3(1.0);
     vec3 col = aColor.rgb * lit;
+    if (uLit > 0.5 && uShine > 0.0) {
+        vec3 V = normalize(uEye - wp.xyz);
+        vec3 H = normalize(uLightDir + V);
+        float spec = pow(max(abs(dot(n, H)), 0.0), 18.0 + 60.0 * uShine);
+        float rim = pow(1.0 - max(abs(dot(n, V)), 0.0), 3.0);
+        col += uLightCol * spec * uShine * 0.8 + vec3(0.1) * rim * uShine;
+    }
+    col += aColor.rgb * uEmit;
     float d = distance(wp.xyz, uEye);
     float f = (uFogOn > 0.5) ? clamp((d - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0) : 0.0;
     vColor = vec4(mix(col, uFogColor, f), aColor.a * uAlpha);
@@ -124,6 +134,8 @@ class SceneProg {
     val uFogOn = GLES20.glGetUniformLocation(id, "uFogOn")
     val uLit = GLES20.glGetUniformLocation(id, "uLit")
     val uAlpha = GLES20.glGetUniformLocation(id, "uAlpha")
+    val uShine = GLES20.glGetUniformLocation(id, "uShine")
+    val uEmit = GLES20.glGetUniformLocation(id, "uEmit")
 }
 
 /** Sky program: aPos only. */

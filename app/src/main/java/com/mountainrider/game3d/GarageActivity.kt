@@ -71,7 +71,7 @@ class GarageRenderer : GLSurfaceView.Renderer {
             bike = null
             val spec = GameData.BIKES[bikeIdx.coerceIn(0, GameData.BIKES.size - 1)]
             val paint = GameData.PAINTS[paintIdx.coerceIn(0, GameData.PAINTS.size - 1)]
-            bike = BikeModel(spec.kind, paint, spec.r)
+            bike = BikeModel(spec.kind, paint, spec.r, Save.kit)
         }
         val p = sp ?: return
         val bk = bike ?: return
@@ -97,12 +97,31 @@ class GarageRenderer : GLSurfaceView.Renderer {
         GLES20.glUniform1f(p.uAlpha, 1f)
 
         val r = bk.r
-        draw(p, bk.body, mId)
+        val shineOn = Save.gfx >= 1
+        for (i in bk.body.indices) {
+            GLES20.glUniform1f(p.uShine, if (shineOn) bk.bodyShine[i] else 0f)
+            draw(p, bk.body[i], mId)
+        }
+        GLES20.glUniform1f(p.uShine, 0f)
         Mat.translate(mW, 0f, r, 1f)
         draw(p, bk.frontAssem, mW)
+        draw(p, bk.forkSlider, mW)
         draw(p, bk.frontWheel, mW)
         Mat.translate(mT, 0f, r, -0.9f)
         draw(p, bk.rearWheel, mT)
+
+        if (Save.gfx >= 1) {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+            GLES20.glDepthMask(false)
+            GLES20.glUniform1f(p.uEmit, 1f)
+            GLES20.glUniform1f(p.uLit, 0f)
+            draw(p, bk.underglow, mId)
+            GLES20.glUniform1f(p.uEmit, 0f)
+            GLES20.glUniform1f(p.uLit, 1f)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
     }
 
     private fun draw(p: SceneProg, m: GlMesh, model: FloatArray) {
@@ -247,6 +266,14 @@ class GarageActivity : Activity() {
         } else {
             side.addView(Ui.button(this, "Buy for " + GameData.BIKES[cur].price + " coins", Ui.ORANGE) { buy() })
         }
+
+        // Body kit: stock, sport fairing or off-road parts. Cycles and rebuilds the preview.
+        val kitNames = listOf("Stock", "Sport fairing", "Off-road")
+        side.addView(Ui.button(this, "Body kit: " + kitNames[Save.kit.coerceIn(0, kitNames.size - 1)], Ui.BLUE) {
+            Save.kit = (Save.kit + 1) % kitNames.size
+            renderer.setBike(cur, Save.paint(cur))
+            renderSide()
+        })
 
         // Paint, 6 colours in two rows
         side.addView(Ui.text(this, "Paint", 16f, Ui.TEXT, true))

@@ -98,6 +98,13 @@ class Ride(val terrain: Terrain, val cfg: RideConfig) {
     var fuel = 100f
     var nextFuel = 1000f
     var refills = 0
+    var coinsGot = 0
+    var nitroRefills = 0
+    var fuelCans = 0
+    var eventBits = 0
+    var suspF = 0f
+    var suspR = 0f
+    val pickups = Pickups()
     var tod = 0.25f
     var countdownLeft = if (cfg.countdown) 3f else 0f
     var goT = 0f
@@ -153,6 +160,9 @@ class Ride(val terrain: Terrain, val cfg: RideConfig) {
 
     @Volatile
     var sReason = ""
+
+    @Volatile
+    var sCoins = 0
 
     init {
         px = Terrain.roadX(0f)
@@ -216,7 +226,10 @@ class Ride(val terrain: Terrain, val cfg: RideConfig) {
         val thrTarget = if (accel) 1f else 0f
         thrE += (thrTarget - thrE) * min(1f, dt * 8f)
 
-        if (nitroPressed && !prevNitro && nitroE > 5f) nitroCount++
+        if (nitroPressed && !prevNitro && nitroE > 5f) {
+            nitroCount++
+            eventBits = eventBits or Audio.EV_NITRO
+        }
         prevNitro = nitroPressed
         nitroActive = nitroPressed && nitroE > 0f
         nitroE = if (nitroActive) max(0f, nitroE - 35f * dt) else min(100f, nitroE + 12f * dt)
@@ -287,8 +300,25 @@ class Ride(val terrain: Terrain, val cfg: RideConfig) {
             ended = true
             endReason = "crash"
             v = 0f
+            eventBits = eventBits or Audio.EV_CRASH
             publish()
             return
+        }
+
+        pickups.collect(px, pz)
+        if (pickups.cGot > 0) {
+            coinsGot += pickups.cGot
+            eventBits = eventBits or Audio.EV_COIN
+        }
+        if (pickups.fGot > 0) {
+            fuelCans += pickups.fGot
+            fuel = min(100f, fuel + 25f * pickups.fGot)
+            eventBits = eventBits or Audio.EV_FUEL
+        }
+        if (pickups.nGot > 0) {
+            nitroRefills += pickups.nGot
+            nitroE = min(100f, nitroE + 50f * pickups.nGot)
+            eventBits = eventBits or Audio.EV_NITRO
         }
 
         fuel -= (0.12f + 0.25f * thrE + 0.001f * v) * dt
@@ -312,6 +342,12 @@ class Ride(val terrain: Terrain, val cfg: RideConfig) {
         bobPhase += dt * (6f + v * 0.3f)
         val amp = 0.02f * (if (offroad) 2.5f else 1f) * (1f - 0.1f * cfg.susLvl) * min(1f, v / 5f)
         bob = sin(bobPhase) * amp
+        // Suspension travel: fork and shock move with the ground, more on rough off-road
+        val travel = (if (offroad) 0.05f else 0.012f) * min(1f, v / 5f) * (cfg.susLvl * 0.1f + 0.8f)
+        val tF = travel * (0.5f + 0.5f * sin(bobPhase * 1.7f)) + frontDip * 0.03f
+        val tR = travel * (0.5f + 0.5f * sin(bobPhase * 1.3f + 1.2f))
+        suspF += (tF - suspF) * min(1f, dt * 12f)
+        suspR += (tR - suspR) * min(1f, dt * 12f)
         publish()
     }
 
@@ -347,5 +383,6 @@ class Ride(val terrain: Terrain, val cfg: RideConfig) {
         sNitroCount = nitroCount
         sRefills = refills
         sReason = endReason
+        sCoins = coinsGot
     }
 }
