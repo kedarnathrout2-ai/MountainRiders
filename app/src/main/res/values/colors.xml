@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mr_bg">#FF0B1020</color>
+    <color name="mr_panel">#FF141C33</color>
+    <color name="mr_blue">#FF00B3FF</color>
+    <color name="mr_orange">#FFFF8A1F</color>
+    <color name="mr_text">#FFEAF2FF</color>
+    <color name="ic_launcher_background">#FF0B1020</color>
+</resources>

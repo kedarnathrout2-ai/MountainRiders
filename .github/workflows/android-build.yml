@@ -1,0 +1,102 @@
+name: Android build
+
+# Builds the Mountain Rider 3D debug APK on GitHub's machines and publishes it
+# to a GitHub Release on main so there is a public download link.
+# No login, no ads, no paid service, and no secret files are needed.
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned Gradle version. The wrapper below is created with this version if it is missing.
+  GRADLE_VERSION: "8.9"
+  ANDROID_PLATFORM: "android-35"
+  ANDROID_BUILD_TOOLS: "35.0.0"
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install SDK packages
+        # The GitHub Ubuntu image already has the Android SDK (ANDROID_HOME) and sdkmanager.
+        run: |
+          set -eu
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(ls -d "${SDK_ROOT}"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)"
+          echo "Using ${SDKMANAGER}"
+          printf 'y\n%.0s' $(seq 1 50) | "${SDKMANAGER}" --licenses > /dev/null || true
+          "${SDKMANAGER}" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" "platform-tools"
+
+      - name: Set up Gradle (pinned version)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Create the Gradle wrapper if it is missing
+        run: |
+          if [ ! -f gradlew ] || [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version "${GRADLE_VERSION}"
+          fi
+          chmod +x gradlew
+
+      - name: Build debug APK
+        run: ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Name the APK
+        run: |
+          set -eu
+          apk="$(ls app/build/outputs/apk/debug/*.apk | head -n 1)"
+          cp "${apk}" "MountainRider3D-debug-build-${GITHUB_RUN_NUMBER}.apk"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mountainrider3d-debug-apk
+          path: MountainRider3D-debug-build-*.apk
+          if-no-files-found: error
+
+      - name: Publish the APK to a GitHub Release
+        # Only main publishes a public Release. Other branches just upload the artifact above.
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          apk="MountainRider3D-debug-build-${RUN_NUMBER}.apk"
+          tag="build-${RUN_NUMBER}"
+          cat > release-notes.md <<EOF
+          Mountain Rider 3D automatic build #${RUN_NUMBER}. Phase 1, first playable version.
+
+          - **${apk}**: install this on an Android phone to try the game. It is a debug build, signed with the debug key.
+
+          What was checked: the app compiles.
+          What was NOT checked: the game was not run on a real phone or an emulator.
+          EOF
+          gh release create "${tag}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
+            --title "Mountain Rider 3D build #${RUN_NUMBER}" \
+            --notes-file release-notes.md \
+            --prerelease \
+            "${apk}"
